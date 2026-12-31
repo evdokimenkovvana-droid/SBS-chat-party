@@ -24,6 +24,10 @@
     border-radius: 8px; padding: 8px; font-size: 14px; width: 55%;
   }
   input[type="range"] { width: 45%; accent-color: #ff4757; }
+  .num {
+    background: #283044; color: #fff; border: 1px solid #3f4b66;
+    border-radius: 6px; padding: 2px 6px; width: 54px; font-size: 13px; text-align: center;
+  }
   button.btn {
     width: 100%; padding: 12px; border: none; border-radius: 12px;
     background: #ff4757; color: #fff; font-size: 15px; font-weight: 700; cursor: pointer; margin-top: 6px;
@@ -52,10 +56,28 @@
   .cell.skull-dark { background-color: #2c0b47 !important; box-shadow: inset 0 0 0 1px #8e44ad; }
   .cell.zone-acid { background-color: #1e824c !important; }
   .cell.zone-poison { background-color: #6c3483 !important; }
-  @keyframes sparkA { 0%, 100% { background-color: #f1c40f; } 50% { background-color: #3498db; } }
-  @keyframes sparkB { 0%, 100% { background-color: #3498db; } 50% { background-color: #f1c40f; } }
-  .cell.spark-a { animation: sparkA 0.7s infinite; }
-  .cell.spark-b { animation: sparkB 0.7s infinite; }
+
+  /* Лава поверх электрических клеток: полупрозрачный пульсирующий слой */
+  .cell.spark-a::after, .cell.spark-b::after {
+    content: '';
+    position: absolute; inset: 0; border-radius: 6px;
+    z-index: 1; pointer-events: none;
+    background:
+      radial-gradient(circle at 30% 30%, rgba(255,196,60,0.8), transparent 45%),
+      radial-gradient(circle at 70% 70%, rgba(255,80,0,0.7), transparent 55%),
+      linear-gradient(160deg, rgba(255,94,0,0.45), rgba(160,0,0,0.5));
+    mix-blend-mode: screen;
+  }
+  .cell.spark-a::after { animation: lavaPulseA 1.4s ease-in-out infinite alternate; }
+  .cell.spark-b::after { animation: lavaPulseB 1.4s ease-in-out infinite alternate; }
+  @keyframes lavaPulseA {
+    from { opacity: 0.35; transform: scale(1); }
+    to   { opacity: 0.75; transform: scale(1.06); }
+  }
+  @keyframes lavaPulseB {
+    from { opacity: 0.6; transform: scale(1.05); }
+    to   { opacity: 0.35; transform: scale(1); }
+  }
 
   .p-wrap { position: relative; width: 76%; height: 76%; z-index: 4; display: flex; align-items: center; justify-content: center; }
   .p-avatar { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; border: 2px solid #2ed573; }
@@ -66,6 +88,11 @@
   .shield-ring { position: absolute; inset: -4px; border: 2px dashed #ffdd59; border-radius: 50%; z-index: 5; }
   .emoji { font-size: 20px; line-height: 1; z-index: 3; transition: transform 0.1s; }
   .emoji.tick-red { transform: scale(1.28); filter: drop-shadow(0 0 7px #ff0000) brightness(1.3) !important; }
+  .item-img {
+    width: 72%; height: 72%; object-fit: contain;
+    z-index: 3; pointer-events: none;
+  }
+  .item-img.tick-red { filter: drop-shadow(0 0 7px #ff0000) brightness(1.4); transform: scale(1.25); }
   .boom { font-size: 22px; z-index: 6; position: absolute; pointer-events: none; }
 
   .c-green { filter: hue-rotate(95deg) saturate(1.8); }
@@ -104,28 +131,28 @@
     <div id="hostControls" class="hidden">
       <hr style="border-color: #2f3640;">
       <div class="row">
-        <span>Ширина поля: <b id="vCols">6</b></span>
-        <input type="range" id="sCols" min="4" max="10" value="6" oninput="syncSettings()">
+        <span>Ширина поля: <input type="number" id="nCols" class="num" min="4" max="10" value="6" onchange="numToSlider(this,'sCols',4,10)"></span>
+        <input type="range" id="sCols" min="4" max="10" value="6" oninput="sliderToNum('sCols','nCols')">
       </div>
       <div class="row">
-        <span>Длина поля: <b id="vRows">6</b></span>
-        <input type="range" id="sRows" min="4" max="10" value="6" oninput="syncSettings()">
+        <span>Длина поля: <input type="number" id="nRows" class="num" min="4" max="10" value="6" onchange="numToSlider(this,'sRows',4,10)"></span>
+        <input type="range" id="sRows" min="4" max="10" value="6" oninput="sliderToNum('sRows','nRows')">
       </div>
       <div class="row">
-        <span>Крепкость клеток (🧱): <b id="vBrick">10</b></span>
-        <input type="range" id="sBrick" min="2" max="20" value="10" oninput="syncSettings()">
+        <span>Крепкость клеток (🧱): <input type="number" id="nBrick" class="num" min="2" max="20" value="10" onchange="numToSlider(this,'sBrick',2,20)"></span>
+        <input type="range" id="sBrick" min="2" max="20" value="10" oninput="sliderToNum('sBrick','nBrick')">
       </div>
       <div class="row">
-        <span>Ускорение тиков (мс): <b id="vAccel">60</b></span>
-        <input type="range" id="sAccel" min="10" max="150" step="10" value="60" oninput="syncSettings()">
+        <span>Ускорение тиков (мс): <input type="number" id="nAccel" class="num" min="10" max="150" step="10" value="60" onchange="numToSlider(this,'sAccel',10,150)"></span>
+        <input type="range" id="sAccel" min="10" max="150" step="10" value="60" oninput="sliderToNum('sAccel','nAccel')">
       </div>
       <div class="row">
-        <span>Спавн бомб (сек): <b id="vBombSp">2.5</b></span>
-        <input type="range" id="sBombSp" min="0.5" max="5" step="0.5" value="2.5" oninput="syncSettings()">
+        <span>Спавн бомб (сек): <input type="number" id="nBombSp" class="num" min="0.5" max="5" step="0.5" value="2.5" onchange="numToSlider(this,'sBombSp',0.5,5)"></span>
+        <input type="range" id="sBombSp" min="0.5" max="5" step="0.5" value="2.5" oninput="sliderToNum('sBombSp','nBombSp')">
       </div>
       <div class="row">
-        <span>Спавн предметов (сек): <b id="vItemSp">5</b></span>
-        <input type="range" id="sItemSp" min="2" max="15" step="1" value="5" oninput="syncSettings()">
+        <span>Спавн предметов (сек): <input type="number" id="nItemSp" class="num" min="2" max="15" step="1" value="5" onchange="numToSlider(this,'sItemSp',2,15)"></span>
+        <input type="range" id="sItemSp" min="2" max="15" step="1" value="5" oninput="sliderToNum('sItemSp','nItemSp')">
       </div>
       <div class="row">
         <span>Режим игры:</span>
@@ -160,21 +187,72 @@
   const tg = window.Telegram.WebApp;
   tg.expand();
   const user = tg.initDataUnsafe?.user;
-  const fallbackImg = "https://dicebear.com" + Math.random();
   const myName = user?.first_name || "Игрок_" + Math.floor(Math.random() * 99);
+  const fallbackImg = "https://api.dicebear.com/9.x/bottts/svg?seed=" + encodeURIComponent(myName);
   const myAvatar = user?.photo_url || fallbackImg;
 
   const socket = io();
   let state = null;
 
+  // === ТВОИ КАРТИНКИ ВМЕСТО СМАЙЛИКОВ ===
+  // Положи PNG-картинку в папку img на ГитХабе и впиши путь сюда, например: img: '/img/bomb.png'
+  // Если img оставить '' — рисуется обычный смайлик. Ничего не сломается.
   const BOMB_VISUALS = {
-    normal: { e: '💣', c: '' }, target: { e: '🎯', c: '' }, acidTarget: { e: '🎯', c: 'c-green' },
-    skull: { e: '💀', c: '' }, duck: { e: '🦆', c: '' }, rugby: { e: '🏈', c: '' },
-    soccer: { e: '⚽', c: '' }, ice: { e: '❄️', c: '' }, purple: { e: '🟣', c: '' },
-    shock: { e: '⚡', c: '' }, fire: { e: '🔥', c: '' }, coffin: { e: '⚰️', c: '' },
-    coffinPurple: { e: '⚰️', c: 'c-purple' }, coffinYellow: { e: '⚰️', c: 'c-yellow' },
-    coffinBlue: { e: '⚰️', c: 'c-blue' }, coffinRed: { e: '⚰️', c: 'c-red' }
+    normal:       { e: '💣', c: '', img: '' },
+    target:       { e: '🎯', c: '', img: '' },
+    acidTarget:   { e: '🎯', c: 'c-green', img: '' },
+    skull:        { e: '💀', c: '', img: '' },
+    duck:         { e: '🦆', c: '', img: '' },
+    rugby:        { e: '🏈', c: '', img: '' },
+    soccer:       { e: '⚽', c: '', img: '' },
+    ice:          { e: '❄️', c: '', img: '' },
+    purple:       { e: '🟣', c: '', img: '' },
+    shock:        { e: '⚡', c: '', img: '' },
+    fire:         { e: '🔥', c: '', img: '' },
+    coffin:       { e: '⚰️', c: '', img: '' },
+    coffinPurple: { e: '⚰️', c: 'c-purple', img: '' },
+    coffinYellow: { e: '⚰️', c: 'c-yellow', img: '' },
+    coffinBlue:   { e: '⚰️', c: 'c-blue', img: '' },
+    coffinRed:    { e: '⚰️', c: 'c-red', img: '' }
   };
+
+  // Предметы: напротив эмодзи впиши путь к своей картинке, например '🧊': '/img/ice.png'
+  const ITEM_IMAGES = {
+    '🧊': '',
+    '🔥': '',
+    '⚡': ''
+  };
+
+  // Зомби: можно завести вид normal с img — тогда рисуется картинка вместо 🧟‍♀️
+  const ZOMBIE_VISUALS = {
+    normal: { e: '🧟‍♀️', c: '', img: '' }
+  };
+
+  function escapeHtml(t) {
+    return String(t)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+
+  function itemVisual(emoji) {
+    const img = ITEM_IMAGES[emoji];
+    return img ? `<img src="${img}" class="item-img">` : `<span class="emoji">${emoji}</span>`;
+  }
+
+  // === ЧИСЛА И СЛАЙДЕРЫ СИНХРОННО ===
+  function sliderToNum(sid, nid) {
+    document.getElementById(nid).value = document.getElementById(sid).value;
+    syncSettings();
+  }
+
+  function numToSlider(input, sid, min, max) {
+    let v = parseFloat(input.value);
+    if (isNaN(v)) return;                 // пустое поле — не трогаем настройки
+    v = Math.min(Math.max(v, min), max);  // защита от 999999
+    input.value = v;
+    document.getElementById(sid).value = v;
+    syncSettings();
+  }
 
   function joinRoom() {
     const code = document.getElementById('roomCodeInput').value;
@@ -190,13 +268,6 @@
     const bombIntervalMs = +document.getElementById('sBombSp').value * 1000;
     const itemIntervalMs = +document.getElementById('sItemSp').value * 1000;
     const teamMode = document.getElementById('sTeamMode').value === 'true';
-
-    document.getElementById('vCols').textContent = cols;
-    document.getElementById('vRows').textContent = rows;
-    document.getElementById('vBrick').textContent = brickHp;
-    document.getElementById('vAccel').textContent = accelMs;
-    document.getElementById('vBombSp').textContent = (bombIntervalMs / 1000).toFixed(1);
-    document.getElementById('vItemSp').textContent = itemIntervalMs / 1000;
 
     socket.emit('updateSettings', { cols, rows, brickHp, accelMs, bombIntervalMs, itemIntervalMs, teamMode });
   }
@@ -216,7 +287,7 @@
 
       const list = document.getElementById('lobbyPlayers');
       list.innerHTML = Object.values(s.players).map(p =>
-        `<div class="p-chip"><img src="${p.avatar}"><span>${p.name} ${s.settings.teamMode ? '('+p.team+')' : ''}</span></div>`
+        `<div class="p-chip"><img src="${escapeHtml(p.avatar)}"><span>${escapeHtml(p.name)} ${s.settings.teamMode ? '('+escapeHtml(p.team)+')' : ''}</span></div>`
       ).join('');
     } else if (s.status === 'playing') {
       document.getElementById('lobbyCard').classList.add('hidden');
@@ -274,26 +345,33 @@
         }
 
         const item = state.items.find(it => it.x === x && it.y === y);
-        if (item) div.innerHTML += `<span class="emoji">${item.emoji}</span>`;
+        if (item) div.innerHTML += itemVisual(item.emoji);
 
         const bomb = state.bombs.find(b => b.x === x && b.y === y);
         if (bomb) {
-          const vis = BOMB_VISUALS[bomb.type] || { e: '💣', c: '' };
+          const vis = BOMB_VISUALS[bomb.type] || BOMB_VISUALS.normal;
           const flash = now < bomb.flashUntil ? 'tick-red' : '';
-          div.innerHTML += `<span class="emoji ${vis.c} ${flash}">${vis.e}</span>`;
+          div.innerHTML += vis.img
+            ? `<img src="${vis.img}" class="item-img ${flash}">`
+            : `<span class="emoji ${vis.c} ${flash}">${vis.e}</span>`;
         }
 
-        const zomb = state.zombies.find(z => z.x === x && z.y === y);
+        const zomb = state.zombies.find(z => z.x === x && y === y ? z.y === y : false);
         if (zomb) {
-          const zColor = zomb.kind === 'normal' ? '' : 'c-' + zomb.kind;
-          div.innerHTML += `<span class="emoji ${zColor}">🧟‍♀️</span>`;
+          const zv = ZOMBIE_VISUALS[zomb.kind];
+          if (zv && zv.img) {
+            div.innerHTML += `<img src="${zv.img}" class="item-img">`;
+          } else {
+            const zColor = zomb.kind === 'normal' ? '' : 'c-' + zomb.kind;
+            div.innerHTML += `<span class="emoji ${zColor}">🧟‍♀️</span>`;
+          }
         }
 
         const pl = Object.values(state.players).find(p => p.alive && p.x === x && p.y === y);
         if (pl) {
           const ice = now < pl.frozenUntil ? '<div class="ice-cube"></div>' : '';
           const sh = now < pl.shieldUntil ? '<div class="shield-ring"></div>' : '';
-          div.innerHTML += `<div class="p-wrap"><img class="p-avatar" src="${pl.avatar}">${ice}${sh}</div>`;
+          div.innerHTML += `<div class="p-wrap"><img class="p-avatar" src="${escapeHtml(pl.avatar)}">${ice}${sh}</div>`;
         }
 
         if (state.booms.some(bm => bm.x === x && bm.y === y)) {
