@@ -26,13 +26,15 @@
   input[type="range"] { width: 45%; accent-color: #ff4757; }
   .num {
     background: #283044; color: #fff; border: 1px solid #3f4b66;
-    border-radius: 6px; padding: 2px 6px; width: 54px; font-size: 13px; text-align: center;
+    border-radius: 6px; padding: 2px 6px; width: 60px; font-size: 16px; text-align: center;
   }
   button.btn {
     width: 100%; padding: 12px; border: none; border-radius: 12px;
     background: #ff4757; color: #fff; font-size: 15px; font-weight: 700; cursor: pointer; margin-top: 6px;
   }
   button.btn.green { background: #2ed573; color: #111; }
+  .music-btn { background: none; border: none; font-size: 18px; cursor: pointer; padding: 0 4px; }
+  .music-btn.off { opacity: 0.35; }
   .player-list { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
   .p-chip {
     display: flex; align-items: center; gap: 6px; background: #283044;
@@ -41,9 +43,13 @@
   .p-chip img { width: 22px; height: 22px; border-radius: 50%; object-fit: cover; }
 
   .hud {
-    display: flex; justify-content: space-between; width: 100%; max-width: 420px;
+    display: flex; justify-content: space-between; align-items: center; width: 100%; max-width: 420px;
     background: #1c202b; padding: 8px 12px; border-radius: 12px; margin-bottom: 8px; font-weight: 700; font-size: 14px;
   }
+  #hudTimer { font-variant-numeric: tabular-nums; min-width: 64px; text-align: center; }
+  #hudTimer.danger { color: #ff4d4d; animation: timerThrob 1s infinite; }
+  @keyframes timerThrob { 0%,100% { transform: scale(1); } 50% { transform: scale(1.12); } }
+
   #board {
     display: grid; gap: 3px; width: 100%; max-width: 420px;
     background: #0b0d12; padding: 6px; border-radius: 14px;
@@ -57,27 +63,22 @@
   .cell.zone-acid { background-color: #1e824c !important; }
   .cell.zone-poison { background-color: #6c3483 !important; }
 
-  /* Лава поверх электрических клеток: полупрозрачный пульсирующий слой */
-  .cell.spark-a::after, .cell.spark-b::after {
+  /* ⚡ — ток: жёлто-синее мигание */
+  @keyframes sparkA { 0%, 100% { background-color: #f1c40f; } 50% { background-color: #3498db; } }
+  @keyframes sparkB { 0%, 100% { background-color: #3498db; } 50% { background-color: #f1c40f; } }
+  .cell.spark-a { animation: sparkA 0.7s infinite; }
+  .cell.spark-b { animation: sparkB 0.7s infinite; }
+
+  /* 🔥 — огонь-лава: тёмные клетки краснеют, светлые желтеют */
+  .cell.fire-hot::after, .cell.fire-hot.light::after {
     content: '';
     position: absolute; inset: 0; border-radius: 6px;
     z-index: 1; pointer-events: none;
-    background:
-      radial-gradient(circle at 30% 30%, rgba(255,196,60,0.8), transparent 45%),
-      radial-gradient(circle at 70% 70%, rgba(255,80,0,0.7), transparent 55%),
-      linear-gradient(160deg, rgba(255,94,0,0.45), rgba(160,0,0,0.5));
-    mix-blend-mode: screen;
+    animation: firePulse 1.2s ease-in-out infinite alternate;
   }
-  .cell.spark-a::after { animation: lavaPulseA 1.4s ease-in-out infinite alternate; }
-  .cell.spark-b::after { animation: lavaPulseB 1.4s ease-in-out infinite alternate; }
-  @keyframes lavaPulseA {
-    from { opacity: 0.35; transform: scale(1); }
-    to   { opacity: 0.75; transform: scale(1.06); }
-  }
-  @keyframes lavaPulseB {
-    from { opacity: 0.6; transform: scale(1.05); }
-    to   { opacity: 0.35; transform: scale(1); }
-  }
+  .cell.fire-hot::after { background: linear-gradient(150deg, rgba(255,90,0,0.5), rgba(170,0,0,0.55)); }
+  .cell.fire-hot.light::after { background: linear-gradient(150deg, rgba(255,200,60,0.45), rgba(255,90,0,0.35)); }
+  @keyframes firePulse { from { opacity: 0.4; } to { opacity: 0.8; } }
 
   .p-wrap { position: relative; width: 76%; height: 76%; z-index: 4; display: flex; align-items: center; justify-content: center; }
   .p-avatar { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; border: 2px solid #2ed573; }
@@ -104,6 +105,11 @@
 </style>
 </head>
 <body>
+  <!-- Три трека: меню, раунд, тревога (последние 30 сек) -->
+  <audio id="bgmMenu"   src="/img/music-menu.mp3"  loop preload="auto"></audio>
+  <audio id="bgmRound"  src="/img/music-round.mp3" loop preload="auto"></audio>
+  <audio id="bgmDanger" src="/img/music-danger.mp3" loop preload="auto"></audio>
+
   <!-- ЭКРАН 1: ВХОД В КОМНАТУ -->
   <div id="joinCard" class="card">
     <h2>💣 SBS Party: Комнаты</h2>
@@ -123,7 +129,7 @@
     <button class="btn" onclick="joinRoom()">Войти в комнату</button>
   </div>
 
-  <!-- ЭКРАН 2: ЛОББИ ВЕЧЕРИНКИ -->
+  <!-- ЭКРАН 2: ЛОББИ -->
   <div id="lobbyCard" class="card hidden">
     <h2>Комната: <span id="lobbyCode">SBS1</span></h2>
     <div class="player-list" id="lobbyPlayers"></div>
@@ -156,10 +162,15 @@
       </div>
       <div class="row">
         <span>Режим игры:</span>
-        <select id="sTeamMode" onchange="syncSettings()">
-          <option value="false">Каждый сам за себя</option>
-          <option value="true">Команда на команду</option>
+        <select id="sGameMode" onchange="syncSettings()">
+          <option value="classic">Каждый сам за себя</option>
+          <option value="team">Команда на команду</option>
+          <option value="survival">Выживание на время</option>
         </select>
+      </div>
+      <div id="survivalRow" class="row hidden">
+        <span>Длительность (сек): <input type="number" id="nSurv" class="num" min="60" max="600" step="10" value="180" onchange="numToSlider(this,'sSurv',60,600)"></span>
+        <input type="range" id="sSurv" min="60" max="600" step="10" value="180" oninput="sliderToNum('sSurv','nSurv')">
       </div>
       <button class="btn green" onclick="socket.emit('startMatch')">Начать раунд!</button>
     </div>
@@ -168,16 +179,18 @@
     </div>
   </div>
 
-  <!-- ЭКРАН 3: ИГРОВАЯ АРЕНА -->
+  <!-- ЭКРАН 3: АРЕНА -->
   <div id="gameWrap" class="hidden" style="width:100%; max-width:420px;">
     <div class="hud">
       <span id="hudHp">♥️♥️♥️</span>
+      <span id="hudTimer" class="hidden">⏱ --</span>
       <span id="hudStatus">🟢 Готов к шагу</span>
+      <button id="musicBtn" class="music-btn" onclick="toggleMusic()">🎵</button>
     </div>
     <div id="board"></div>
   </div>
 
-  <!-- ЭКРАН 4: ПОБЕДИТЕЛЬ РАУНДА -->
+  <!-- ЭКРАН 4: ПОБЕДИТЕЛЬ -->
   <div id="endCard" class="card hidden" style="text-align:center;">
     <h2>🏆 Раунд окончен!</h2>
     <p style="font-size:18px; margin:10px 0;">Победитель: <b id="winnerText">...</b></p>
@@ -194,9 +207,44 @@
   const socket = io();
   let state = null;
 
-  // === ТВОИ КАРТИНКИ ВМЕСТО СМАЙЛИКОВ ===
-  // Положи PNG-картинку в папку img на ГитХабе и впиши путь сюда, например: img: '/img/bomb.png'
-  // Если img оставить '' — рисуется обычный смайлик. Ничего не сломается.
+  // ===== МУЗЫКА: три сцены =====
+  const tracks = {
+    menu:   document.getElementById('bgmMenu'),
+    round:  document.getElementById('bgmRound'),
+    danger: document.getElementById('bgmDanger')
+  };
+  for (const t of Object.values(tracks)) t.volume = 0.4;
+
+  let currentTrack = null;
+  let musicAllowed = false;  // станет true после первого нажатия кнопки
+  let musicOn = true;
+
+  function playTrack(name) {
+    if (!musicAllowed || !musicOn) return;
+    if (currentTrack === name) return; // не перезапускаем тот же трек
+    for (const [key, t] of Object.entries(tracks)) {
+      if (key === name) { t.currentTime = 0; t.play().catch(() => {}); }
+      else t.pause();
+    }
+    currentTrack = name;
+  }
+
+  function toggleMusic() {
+    musicOn = !musicOn;
+    document.getElementById('musicBtn').classList.toggle('off', !musicOn);
+    if (musicOn && musicAllowed && currentTrack) playTrack(currentTrack);
+    else for (const t of Object.values(tracks)) t.pause();
+  }
+
+  function joinRoom() {
+    const code = document.getElementById('roomCodeInput').value;
+    const team = document.getElementById('teamSelect').value;
+    socket.emit('joinRoom', { code, name: myName, avatar: myAvatar, team });
+    musicAllowed = true; // разрешение браузера на звук получено
+    playTrack('menu');
+  }
+
+  // ===== КАРТИНКИ ВМЕСТО СМАЙЛИКОВ =====
   const BOMB_VISUALS = {
     normal:       { e: '💣', c: '', img: '' },
     target:       { e: '🎯', c: '', img: '' },
@@ -216,17 +264,7 @@
     coffinRed:    { e: '⚰️', c: 'c-red', img: '' }
   };
 
-  // Предметы: напротив эмодзи впиши путь к своей картинке, например '🧊': '/img/ice.png'
-  const ITEM_IMAGES = {
-    '🧊': '',
-    '🔥': '',
-    '⚡': ''
-  };
-
-  // Зомби: можно завести вид normal с img — тогда рисуется картинка вместо 🧟‍♀️
-  const ZOMBIE_VISUALS = {
-    normal: { e: '🧟‍♀️', c: '', img: '' }
-  };
+  const ITEM_IMAGES = { '🧊': '', '🔥': '', '⚡': '' };
 
   function escapeHtml(t) {
     return String(t)
@@ -239,7 +277,7 @@
     return img ? `<img src="${img}" class="item-img">` : `<span class="emoji">${emoji}</span>`;
   }
 
-  // === ЧИСЛА И СЛАЙДЕРЫ СИНХРОННО ===
+  // ===== ЧИСЛА И СЛАЙДЕРЫ =====
   function sliderToNum(sid, nid) {
     document.getElementById(nid).value = document.getElementById(sid).value;
     syncSettings();
@@ -247,37 +285,75 @@
 
   function numToSlider(input, sid, min, max) {
     let v = parseFloat(input.value);
-    if (isNaN(v)) return;                 // пустое поле — не трогаем настройки
-    v = Math.min(Math.max(v, min), max);  // защита от 999999
+    if (isNaN(v)) return;
+    v = Math.min(Math.max(v, min), max);
     input.value = v;
     document.getElementById(sid).value = v;
     syncSettings();
   }
 
-  function joinRoom() {
-    const code = document.getElementById('roomCodeInput').value;
-    const team = document.getElementById('teamSelect').value;
-    socket.emit('joinRoom', { code, name: myName, avatar: myAvatar, team });
-  }
-
   function syncSettings() {
+    const mode = document.getElementById('sGameMode').value;
+    document.getElementById('survivalRow').classList.toggle('hidden', mode !== 'survival');
+
     const cols = +document.getElementById('sCols').value;
     const rows = +document.getElementById('sRows').value;
     const brickHp = +document.getElementById('sBrick').value;
     const accelMs = +document.getElementById('sAccel').value;
     const bombIntervalMs = +document.getElementById('sBombSp').value * 1000;
     const itemIntervalMs = +document.getElementById('sItemSp').value * 1000;
-    const teamMode = document.getElementById('sTeamMode').value === 'true';
+    const teamMode = mode === 'team';
+    const survivalMs = mode === 'survival' ? +document.getElementById('sSurv').value * 1000 : 0;
 
-    socket.emit('updateSettings', { cols, rows, brickHp, accelMs, bombIntervalMs, itemIntervalMs, teamMode });
+    socket.emit('updateSettings', { cols, rows, brickHp, accelMs, bombIntervalMs, itemIntervalMs, teamMode, mode, survivalMs });
   }
 
+  // ===== ТАЙМЕР ВЫЖИВАНИЯ =====
+  let timerEndsAt = 0;   // локальная точка конца (пересчитывается при каждом state)
+  let timerActive = false;
+  let dangerPlaying = false;
+
+  function syncTimer() {
+    const timerEl = document.getElementById('hudTimer');
+    const isSurvival = state?.settings?.mode === 'survival' && state?.status === 'playing';
+
+    if (!isSurvival) {
+      timerActive = false;
+      timerEl.classList.add('hidden');
+      return;
+    }
+
+    const leftMs = state.timeLeftMs ?? state.settings.survivalMs ?? 0;
+    timerEndsAt = Date.now() + leftMs;
+    timerActive = true;
+    timerEl.classList.remove('hidden');
+    drawTimer();
+  }
+
+  function drawTimer() {
+    if (!timerActive) return;
+    const timerEl = document.getElementById('hudTimer');
+    let left = Math.max(0, Math.round((timerEndsAt - Date.now()) / 1000));
+    const m = Math.floor(left / 60), s = left % 60;
+    timerEl.textContent = `⏱ ${m}:${String(s).padStart(2, '0')}`;
+
+    const danger = left <= 30;
+    timerEl.classList.toggle('danger', danger);
+
+    if (danger && !dangerPlaying) { dangerPlaying = true; playTrack('danger'); }
+    else if (!danger && dangerPlaying) { dangerPlaying = false; playTrack('round'); }
+  }
+
+  setInterval(drawTimer, 250); // таймер тикает локально, синхронизируется при каждом state
+
+  // ===== ПОЛУЧЕНИЕ СОСТОЯНИЯ =====
   socket.on('state', (s) => {
     state = s;
     const isHost = s.hostId === socket.id;
     document.getElementById('joinCard').classList.add('hidden');
 
     if (s.status === 'lobby') {
+      playTrack('menu');
       document.getElementById('lobbyCard').classList.remove('hidden');
       document.getElementById('gameWrap').classList.add('hidden');
       document.getElementById('endCard').classList.add('hidden');
@@ -285,16 +361,29 @@
       document.getElementById('hostControls').classList.toggle('hidden', !isHost);
       document.getElementById('guestWait').classList.toggle('hidden', isHost);
 
+      // отразить режим и длительность из настроек сервера
+      const mode = s.settings.mode || (s.settings.teamMode ? 'team' : 'classic');
+      document.getElementById('sGameMode').value = mode;
+      document.getElementById('survivalRow').classList.toggle('hidden', mode !== 'survival');
+      if (s.settings.survivalMs) {
+        document.getElementById('sSurv').value = s.settings.survivalMs / 1000;
+        document.getElementById('nSurv').value = s.settings.survivalMs / 1000;
+      }
+
       const list = document.getElementById('lobbyPlayers');
       list.innerHTML = Object.values(s.players).map(p =>
-        `<div class="p-chip"><img src="${escapeHtml(p.avatar)}"><span>${escapeHtml(p.name)} ${s.settings.teamMode ? '('+escapeHtml(p.team)+')' : ''}</span></div>`
+        `<div class="p-chip"><img src="${escapeHtml(p.avatar)}"><span>${escapeHtml(p.name)} ${mode === 'team' ? '('+escapeHtml(p.team)+')' : ''}</span></div>`
       ).join('');
     } else if (s.status === 'playing') {
       document.getElementById('lobbyCard').classList.add('hidden');
       document.getElementById('endCard').classList.add('hidden');
       document.getElementById('gameWrap').classList.remove('hidden');
+      dangerPlaying = false;
+      playTrack('round');
+      syncTimer();
       renderBoard();
     } else if (s.status === 'ended') {
+      playTrack('menu');
       document.getElementById('gameWrap').classList.add('hidden');
       document.getElementById('endCard').classList.remove('hidden');
       document.getElementById('winnerText').textContent = s.winner;
@@ -310,16 +399,21 @@
     return `rgb(${v}, ${v}, ${v + 8})`;
   }
 
+  function tickFlash(until) {
+    const remaining = until - Date.now();
+    return (remaining > 0 && remaining < 5000);
+  }
+
   function renderBoard() {
     const now = Date.now();
     const me = state.players[socket.id];
     if (me) {
       document.getElementById('hudHp').textContent = me.alive ? '♥️'.repeat(me.hp) : '💀 Выбыл';
       if (!me.alive) document.getElementById('hudStatus').textContent = 'Наблюдение';
-      else if (now < me.frozenUntil) document.getElementById('hudStatus').textContent = '❄️ Заморожен!';
-      else if (now < me.stunUntil) document.getElementById('hudStatus').textContent = '⚡ Оглушён!';
-      else if (now < me.nextMoveAt) document.getElementById('hudStatus').textContent = '⏳ Перезарядка шага';
-      else document.getElementById('hudStatus').textContent = now < me.shieldUntil ? '🛡️ Щит активен!' : '🟢 Готов к шагу';
+      else if (tickFlash(me.frozenUntil)) document.getElementById('hudStatus').textContent = '❄️ Заморожен!';
+      else if (tickFlash(me.stunUntil)) document.getElementById('hudStatus').textContent = '⚡ Оглушён!';
+      else if (tickFlash(me.nextMoveAt)) document.getElementById('hudStatus').textContent = '⏳ Перезарядка шага';
+      else document.getElementById('hudStatus').textContent = tickFlash(me.shieldUntil) ? '🛡️ Щит активен!' : '🟢 Готов к шагу';
     }
 
     const board = document.getElementById('board');
@@ -337,8 +431,9 @@
         else if (c.zone === 'acid') div.classList.add('zone-acid');
         else if (c.zone === 'poison') div.classList.add('zone-poison');
         else if (c.zone === 'spark') div.classList.add(c.isLight ? 'spark-a' : 'spark-b');
+        else if (c.zone === 'fire' || c.fire) div.classList.add(c.isLight ? 'fire-hot light' : 'fire-hot');
 
-        if (me && me.alive && now >= me.nextMoveAt && now >= me.frozenUntil && now >= me.stunUntil) {
+        if (me && me.alive && !tickFlash(me.nextMoveAt) && !tickFlash(me.frozenUntil) && !tickFlash(me.stunUntil)) {
           if (Math.abs(x - me.x) <= 1 && Math.abs(y - me.y) <= 1 && (x !== me.x || y !== me.y)) {
             div.classList.add('step-ok');
           }
@@ -350,27 +445,22 @@
         const bomb = state.bombs.find(b => b.x === x && b.y === y);
         if (bomb) {
           const vis = BOMB_VISUALS[bomb.type] || BOMB_VISUALS.normal;
-          const flash = now < bomb.flashUntil ? 'tick-red' : '';
+          const flash = tickFlash(bomb.flashUntil) ? 'tick-red' : '';
           div.innerHTML += vis.img
             ? `<img src="${vis.img}" class="item-img ${flash}">`
             : `<span class="emoji ${vis.c} ${flash}">${vis.e}</span>`;
         }
 
-        const zomb = state.zombies.find(z => z.x === x && y === y ? z.y === y : false);
+        const zomb = state.zombies.find(z => z.x === x && z.y === y);
         if (zomb) {
-          const zv = ZOMBIE_VISUALS[zomb.kind];
-          if (zv && zv.img) {
-            div.innerHTML += `<img src="${zv.img}" class="item-img">`;
-          } else {
-            const zColor = zomb.kind === 'normal' ? '' : 'c-' + zomb.kind;
-            div.innerHTML += `<span class="emoji ${zColor}">🧟‍♀️</span>`;
-          }
+          const zColor = zomb.kind === 'normal' ? '' : 'c-' + zomb.kind;
+          div.innerHTML += `<span class="emoji ${zColor}">🧟‍♀️</span>`;
         }
 
         const pl = Object.values(state.players).find(p => p.alive && p.x === x && p.y === y);
         if (pl) {
-          const ice = now < pl.frozenUntil ? '<div class="ice-cube"></div>' : '';
-          const sh = now < pl.shieldUntil ? '<div class="shield-ring"></div>' : '';
+          const ice = tickFlash(pl.frozenUntil) ? '<div class="ice-cube"></div>' : '';
+          const sh = tickFlash(pl.shieldUntil) ? '<div class="shield-ring"></div>' : '';
           div.innerHTML += `<div class="p-wrap"><img class="p-avatar" src="${escapeHtml(pl.avatar)}">${ice}${sh}</div>`;
         }
 
